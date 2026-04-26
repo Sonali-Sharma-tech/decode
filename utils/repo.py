@@ -29,24 +29,52 @@ def cleanup(path: Path, original_source: str) -> None:
 
 
 def collect_files(repo_path: Path, max_files: int = 500) -> list[dict]:
-    """Walk repo and return a list of {path, content} dicts for text files."""
-    skip_dirs = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build", "target"}
-    skip_exts = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2",
-                 ".ttf", ".eot", ".mp4", ".mp3", ".pdf", ".zip", ".tar", ".gz"}
+    """Walk repo and return a list of {path, content} dicts for text files.
 
-    files = []
+    Priority order (most important first):
+    1. Source files in src/, lib/, core/, packages/ (the actual code)
+    2. Root-level config files (package.json, Cargo.toml, go.mod, etc.)
+    3. Everything else — tests, docs, examples, playground
+    """
+    skip_dirs = {".git", "node_modules", "__pycache__", ".venv", "venv",
+                 "dist", "build", "target", ".next", ".nuxt", "coverage"}
+    skip_exts = {".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".woff2",
+                 ".ttf", ".eot", ".mp4", ".mp3", ".pdf", ".zip", ".tar", ".gz",
+                 ".lock", ".snap"}
+    low_priority_dirs = {"test", "tests", "__tests__", "spec", "specs",
+                         "playground", "examples", "example", "demo", "demos",
+                         "docs", "doc", "fixtures", "mocks", "stubs", "e2e"}
+    high_priority_dirs = {"src", "lib", "core", "packages", "internal",
+                          "app", "server", "client", "api", "cmd"}
+
+    all_files = []
     for root, dirs, filenames in os.walk(repo_path):
         dirs[:] = [d for d in dirs if d not in skip_dirs]
         for name in filenames:
-            if len(files) >= max_files:
-                break
             fp = Path(root) / name
             if fp.suffix.lower() in skip_exts:
                 continue
             try:
                 content = fp.read_text(encoding="utf-8", errors="ignore")
                 rel = str(fp.relative_to(repo_path))
-                files.append({"path": rel, "content": content})
+                parts = set(Path(rel).parts)
+
+                # Score: lower = higher priority
+                if parts & high_priority_dirs:
+                    score = 0
+                elif fp.parent == repo_path:
+                    score = 1  # root-level files (manifests, entry points)
+                elif parts & low_priority_dirs:
+                    score = 3  # tests, examples, playground last
+                else:
+                    score = 2
+
+                all_files.append({"path": rel, "content": content, "_score": score})
             except (OSError, PermissionError):
                 continue
-    return files
+
+    all_files.sort(key=lambda f: (f["_score"], f["path"]))
+    for f in all_files:
+        del f["_score"]
+
+    return all_files[:max_files]

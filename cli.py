@@ -25,7 +25,9 @@ def extract_repo_name(repo: str) -> str:
 @click.option("--depth", type=click.Choice(["quick", "full"]), default="full",
               help="quick = fast scan, full = deep analysis")
 @click.option("--out", default=".", help="Directory to write output into")
-def main(repo: str, depth: str, out: str):
+@click.option("--review", is_flag=True, default=False,
+              help="Run review agent after analysis to score output quality")
+def main(repo: str, depth: str, out: str, review: bool):
     """Decode any codebase. Point at a GitHub URL or local path."""
     repo_name = extract_repo_name(repo)
     out_dir = Path(out).expanduser().resolve() / repo_name
@@ -39,7 +41,7 @@ def main(repo: str, depth: str, out: str):
         border_style="cyan"
     ))
 
-    asyncio.run(_run(repo, depth, out_dir))
+    asyncio.run(_run(repo, depth, out_dir, repo_name, review))
 
     console.print(Panel(
         f"[bold green]Done.[/bold green] Output written to [cyan]{out_dir}[/cyan]\n"
@@ -48,7 +50,7 @@ def main(repo: str, depth: str, out: str):
     ))
 
 
-async def _run(repo: str, depth: str, out_dir: Path):
+async def _run(repo: str, depth: str, out_dir: Path, repo_name: str = "", review: bool = False):
     from utils.repo import prepare_repo, cleanup
     from pipeline.fingerprint import run_fingerprint
     from pipeline.specialists.doc_writer import setup as doc_writer_setup, finalise as doc_writer_finalise
@@ -107,6 +109,12 @@ async def _run(repo: str, depth: str, out_dir: Path):
         console.print("  → [green]All clear[/green]")
 
     cleanup(repo_path, repo)
+
+    if review:
+        from pipeline.review import run_review
+        console.print("\n[bold yellow]Review[/bold yellow] Running review agent...")
+        review_path = await run_review(out_dir, repo_name)
+        console.print(f"  → [green]Review written to {review_path}[/green]")
 
 
 if __name__ == "__main__":
