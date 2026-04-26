@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "decode-cli"
+version = "0.1.0"
+description = "Decode any codebase — architecture, internals, security, performance and WHY"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "anthropic>=0.40.0",
+    "click>=8.1.0",
+    "gitpython>=3.1.0",
+    "rich>=13.0.0",
+]
+
+[project.scripts]
+decode = "cli:main"
+
+[tool.setuptools.packages.find]
+exclude = ["*.output", "claw-code*", "pixijs*"]
